@@ -199,3 +199,16 @@ test("entity parent folders have their own icon without overriding child icons o
   assert.match(movedCss, /data-path="notes\/objects"/);
   assert.doesNotMatch(movedCss, /data-path="bank\/entities"/);
 });
+
+test("English claims preserve precision and reject a second heading in either language", () => {
+  const text = CLAIMS.replace("## 断言", "## Claims");
+  const block = claimsBlock(text)!;
+  assert.equal(block.english, true);
+  assert.equal(block.yaml, claimsBlock(CLAIMS)!.yaml);
+  assert.deepEqual(claimedAttributes(text), claimedAttributes(CLAIMS));
+  const { rows } = claimRows(schema, block.yaml, block.english);
+  assert.equal(rows[0].value, "0.8000 token/forward");
+  assert.equal(rows[1].state, "Retracted: typo (replaced by a--p2)");
+  assert.match(claimsBlock(text + "\n## 断言\n")!.error!, /more than one/i);
+  assert.equal(claimsBlock(page("") + "\n```md\n## Claims\n```\n"), null);
+});

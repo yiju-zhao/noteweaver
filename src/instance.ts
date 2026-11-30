@@ -13,6 +13,7 @@ const defaults = {
 export type InstancePaths = typeof defaults;
 export interface InstanceConfig {
   version: 1;
+  content_language?: "en" | "zh";
   repository_root?: "." | "..";
   paths: InstancePaths;
   [key: string]: any;
@@ -36,6 +37,8 @@ export function readInstanceConfig(text: string): InstanceConfig {
   const data = JSON.parse(text);
   if (!data || data.version !== 1 || (data.paths !== undefined && (!data.paths || typeof data.paths !== "object" || Array.isArray(data.paths))))
     throw new Error(`unsupported ${INSTANCE_CONFIG}`);
+  if (data.content_language !== undefined && !["en", "zh"].includes(data.content_language))
+    throw new Error("content_language must be en or zh");
   if (data.repository_root !== undefined && ![".", ".."].includes(data.repository_root))
     throw new Error("repository_root must be . or ..");
   const paths = Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => {

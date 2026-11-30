@@ -453,3 +453,20 @@ test("plugin cache uses explicit install binding and explicit vault overrides it
   r = spawnSync(process.execPath,[helper],{cwd:second.vault,encoding:"utf8"});
   assert.equal(r.status,2); assert.match(r.stderr,/invalid.*binding/);
 });
+
+test('English and legacy claims share validation, and deprecated indexes follow instance language', t => {
+  const f = evidenceFixture(t);
+  const english = f.before.replace('## 断言', '## Claims');
+  for (const [language, heading] of [['en', 'Deprecated'], ['zh', '已弃用']]) {
+    const config = JSON.parse(fs.readFileSync(f.config, 'utf8'));
+    config.content_language = language;
+    fs.writeFileSync(f.config, JSON.stringify(config));
+    fs.writeFileSync(f.model, english.replace('type: entity', 'type: entity\nstatus: deprecated'));
+    const r = f.cli('index', '--json');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(fs.readFileSync(path.join(f.vault, 'bank/entities/models/index.md'), 'utf8').includes('# ' + heading + '\n'));
+    assert.equal(JSON.parse(f.cli('check', '--json').stdout).claims, 1);
+  }
+  fs.writeFileSync(f.model, english + '\n## 断言\n');
+  assert.equal(f.cli('check', '--json').status, 1);
+});

@@ -8,13 +8,14 @@ import { renderIndexes, sections } from "./bank/render";
 export interface InitOptions {
   name?: string;
   vaultName?: string;
+  contentLanguage?: "en" | "zh";
   repositoryRoot?: "." | "..";
   paths?: Record<string, string>;
   schema?: Dict;
 }
 export function initialFiles(options: InitOptions = {}) {
   const config = readInstanceConfig(JSON.stringify({ version: 1,
-    name: options.name ?? "Knowledge bank", vault_name: options.vaultName,
+    content_language: options.contentLanguage, name: options.name ?? "Knowledge bank", vault_name: options.vaultName,
     repository_root: options.repositoryRoot ?? ".", require_obsidian: true, paths: options.paths }));
   const { paths } = config;
   if (paths.schema === INSTANCE_CONFIG) throw new Error("schema cannot replace the instance descriptor");
@@ -35,7 +36,7 @@ export function initialFiles(options: InitOptions = {}) {
     [paths.bank + "/log.md"]: "# Log\n",
   };
   for (const [name, text] of Object.entries(starterPolicies)) files[paths.policies + "/" + name] = text;
-  for (const [file, blocks] of Object.entries(sections(reg, paths.policies)))
+  for (const [file, blocks] of Object.entries(sections(reg, paths.policies, config.content_language)))
     files[file] = (files[file] ?? "---\ntype: guide\ntitle: Vocabulary\n---\n# Vocabulary\n") + "\n" +
       Object.entries(blocks).map(([key, body]) => `<!-- kb:${key}:start -->\n${body}<!-- kb:${key}:end -->\n`).join("\n");
   if (reg.kind_dirs.entity) files[`${paths.bank}/${reg.kind_dirs.entity}/index.md`] = "# Entities\n\n" +

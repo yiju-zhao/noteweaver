@@ -409,23 +409,24 @@ export default class Noteweaver extends Plugin {
     this.styleEl.textContent = core.iconCss(this.schema, (id) => getIcon(id)?.outerHTML ?? null);
   }
 
-  // ---------------------------------------------------------------- the ## 断言 table
+  // ---------------------------------------------------------------- the claims table
   private renderClaims(el: HTMLElement, ctx: MarkdownPostProcessorContext) {
     const pre = el.querySelector("pre > code.language-yaml")?.parentElement;
     const info = pre && ctx.getSectionInfo(el);
     if (!pre || !info) return;
     const block = core.claimsBlock(info.text);
     if (!block || block.error || block.fenceLine !== info.lineStart) return;
-    const { rows, error } = core.claimRows(this.schema, block.yaml);
+    const { rows, error } = core.claimRows(this.schema, block.yaml, block.english);
     const box = createDiv({ cls: "noteweaver-claims" });
     if (error) box.createDiv({ cls: "noteweaver-claims-error", text: error });
     if (rows.length) {
       const table = box.createEl("table");
       const head = table.createEl("thead").createEl("tr");
-      for (const h of ["属性", "值", "适用范围", "生效", "取得方式", "证据", "核验", "状态"]) head.createEl("th", { text: h });
+      const headers = block.english ? ["Attribute", "Value", "Scope", "Validity", "Basis", "Evidence", "Verification", "Status"] : ["属性", "值", "适用范围", "生效", "取得方式", "证据", "核验", "状态"];
+      for (const h of headers) head.createEl("th", { text: h });
       const body = table.createEl("tbody");
       for (const r of rows) {
-        const tr = body.createEl("tr", { cls: r.state.startsWith("已撤回") ? "noteweaver-claim-retracted" : "" });
+        const tr = body.createEl("tr", { cls: r.state.startsWith(block.english ? "Retracted:" : "已撤回") ? "noteweaver-claim-retracted" : "" });
         tr.setAttr("title", r.id);
         const attr = tr.createEl("td");
         if (r.label) attr.createSpan({ text: `${r.label} ` });
@@ -434,7 +435,7 @@ export default class Noteweaver extends Plugin {
       }
     }
     const details = createEl("details", { cls: "noteweaver-claims-yaml" });
-    details.createEl("summary", { text: "yaml 原文" });
+    details.createEl("summary", { text: block.english ? "Source YAML" : "yaml 原文" });
     pre.replaceWith(box);
     box.appendChild(details);
     details.appendChild(pre);

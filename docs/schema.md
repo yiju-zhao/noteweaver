@@ -104,3 +104,9 @@ footnotes, original evidence bytes or card metadata.
 YAML fence following `## 断言`; values are parsed as literal strings. These
 conventions remain explicit in this release rather than being a general-purpose
 schema language or configurable renderer framework.
+
+## Claim sections
+
+Write claims beneath `## Claims` in English pages. The kernel also accepts the
+legacy `## 断言` heading in any instance. Use a single heading followed by a
+fenced YAML list. A page containing both headings fails validation.

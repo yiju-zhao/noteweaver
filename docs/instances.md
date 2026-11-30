@@ -26,6 +26,11 @@ parser. All content paths are relative to the vault and must stay inside it:
 `repository_root` is `.` for a standalone vault or `..` for a vault directly inside
 its repository. The descriptor may also declare `commands.research_setup` and
 `research_skills`. Commands are repository-relative and belong to that instance.
+For English generated indexes and vocabulary table headings, set `content_language` to
+`"en"`. Unset or `"zh"` keeps the original Chinese generated labels. Category and
+class index titles come from the parent indexes. Term labels and descriptions come
+from the instance schema. In an initialization request, use `initialize.contentLanguage`.
+
 The context helper returns absolute top-level `paths` and vault-relative
 `config.paths`. The instance owns schema, policies, review records and release pin;
 installed tools are replaceable.

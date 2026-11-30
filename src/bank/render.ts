@@ -16,17 +16,17 @@ function table(headers: any[], rows: any[][]) {
   );
 }
 const ticks = (v: string[]) => v.map((x) => "`" + x + "`").join(" ");
-function classes(data: Dict, spec: Dict[]) {
+function classes(data: Dict, spec: Dict[], english: boolean) {
   return spec
     .map((s) => {
       let l = data.kinds[s.type].label;
-      if (s.class === "SAME") l = "同一 class 的 " + l;
-      else if (s.class?.length) l += "（" + s.class.join("、") + "）";
+      if (s.class === "SAME") l = english ? l + " of the same class" : "同一 class 的 " + l;
+      else if (s.class?.length) l += english ? " (" + s.class.join(", ") + ")" : "（" + s.class.join("、") + "）";
       return l;
     })
-    .join("；");
+    .join(english ? "; " : "；");
 }
-function value(data: Dict, e: Dict) {
+function value(data: Dict, e: Dict, english: boolean) {
   let l: string = (
     {
       quantity: "数量",
@@ -37,21 +37,28 @@ function value(data: Dict, e: Dict) {
       text: "文本",
     } as Dict
   )[e.value];
-  if (e.value === "quantity") l += `，\`${e.unit}\``;
+  if (english) l = e.value === "page" ? "Page reference" : e.value === "enum" ? "Controlled enumeration" : e.value;
+  if (e.value === "quantity") l += `${english ? ", " : "，"}\`${e.unit}\``;
   else if (e.value === "enum")
     l += Array.isArray(e.enum)
-      ? "：" + e.enum.map((v: string) => "`" + v + "`").join("、")
-      : "，见下表";
+      ? (english ? ": " : "：") + e.enum.map((v: string) => "`" + v + "`").join(english ? ", " : "、")
+      : english ? ", see table below" : "，见下表";
   else if (e.value === "page" && e.object?.length)
-    l += "（" + classes(data, e.object) + "）";
+    l += english ? " (" + classes(data, e.object, english) + ")" : "（" + classes(data, e.object, english) + "）";
   return l;
 }
-export function sections(reg: Registry, prefix: string) {
+export function sections(reg: Registry, prefix: string, language?: "en" | "zh") {
+  const english = language === "en";
+  const cardinality = (multi: boolean) => english ? (multi ? "Multiple" : "Single") : (multi ? "多值" : "单值");
   const data = reg.data,
     a: Record<string, string> = {};
   for (const g of ["predicates", "attributes"]) {
     const pred = g === "predicates",
-      headers = [
+      headers = english ? [
+        pred ? "Predicate" : "Attribute", "Label", "Subject",
+        ...(pred ? ["Object", "Cardinality", "Inverse field", "Inverse cardinality"] : ["Value type", "Cardinality"]),
+        "Statement template", "Meaning", "Excludes",
+      ] : [
         pred ? "谓词" : "属性",
         "中文",
         "主语",
@@ -66,20 +73,20 @@ export function sections(reg: Registry, prefix: string) {
       headers,
       Object.entries<Dict>(data[g]).map(([k, e]) => {
         const multi =
-          (e.multi ? "多值" : "单值") +
-          (e.multi_note ? "；" + e.multi_note : "");
+          cardinality(e.multi) +
+          (e.multi_note ? (english ? "; " : "；") + e.multi_note : "");
         return [
           "`" + k + "`",
           e.label,
-          classes(data, e.subject),
+          classes(data, e.subject, english),
           ...(pred
             ? [
-                classes(data, e.object),
+                classes(data, e.object, english),
                 multi,
-                `\`${e.inverse_key}\`（${e.inverse}）`,
-                e.inverse_multi ? "多值" : "单值",
+                english ? `\`${e.inverse_key}\` (${e.inverse})` : `\`${e.inverse_key}\`（${e.inverse}）`,
+                cardinality(e.inverse_multi),
               ]
-            : [value(data, e), multi]),
+            : [value(data, e, english), multi]),
           e.statement,
           e.meaning,
           e.not_for,
@@ -94,22 +101,22 @@ export function sections(reg: Registry, prefix: string) {
         k +
         "`\n\n" +
         table(
-          ["取值", "含义"],
+          english ? ["Value", "Meaning"] : ["取值", "含义"],
           Object.entries(v).map(([v, m]) => ["`" + v + "`", m]),
         ),
     )
     .join("\n");
   a["scope-keys"] = table(
-    ["键", "中文", "值类型", "说明"],
+    english ? ["Key", "Label", "Value type", "Description"] : ["键", "中文", "值类型", "说明"],
     Object.entries<Dict>(data.scope_keys).map(([k, e]) => [
       "`" + k + "`",
       e.label,
-      value(data, e),
+      value(data, e, english),
       e.meaning,
     ]),
   );
   a["claim-only"] = table(
-    ["只写断言的属性", "原因"],
+    english ? ["Claim-only attribute", "Reason"] : ["只写断言的属性", "原因"],
     ["predicates", "attributes"].flatMap((g) =>
       Object.entries<Dict>(data[g])
         .filter(([, e]) => e.place === "claim")
@@ -117,29 +124,29 @@ export function sections(reg: Registry, prefix: string) {
     ),
   );
   a.required = table(
-    ["类型", "必填"],
+    english ? ["Type", "Required"] : ["类型", "必填"],
     Object.values<Dict>(data.directories)
       .filter((e) => e.required.length)
       .map((e) => [
         classes(data, [
           { type: e.type, ...(e.class ? { class: [e.class] } : {}) },
-        ]),
+        ], english),
         ticks(e.required),
       ]),
   );
   const kinds = {
     kinds: table(
-      ["Kind", "目录", "归这里", "不归这里（该去哪）", "例子"],
+      english ? ["Kind", "Directory", "Includes", "Excludes (destination)", "Examples"] : ["Kind", "目录", "归这里", "不归这里（该去哪）", "例子"],
       Object.entries<Dict>(data.kinds).map(([k, e]) => [
         e.label,
-        "`" + e.directory + "/" + (k === "entity" ? "<子类>/" : "") + "`",
+        "`" + e.directory + "/" + (k === "entity" ? (english ? "<class>/" : "<子类>/") : "") + "`",
         e.meaning,
         e.not_for,
         e.examples,
       ]),
     ),
     classes: table(
-      ["`class`", "目录", "范围"],
+      english ? ["`class`", "Directory", "Scope"] : ["`class`", "目录", "范围"],
       Object.values<Dict>(data.directories)
         .filter((e) => e.class)
         .map((e) => [e.class, "`" + reg.class_dirs[e.class] + "/`", e.meaning]),
@@ -150,7 +157,7 @@ export function sections(reg: Registry, prefix: string) {
     [prefix + "/kinds.md"]: kinds,
     [prefix + "/units.md"]: {
       units: table(
-        ["代码", "量纲", "相对基准的倍数", "说明"],
+        english ? ["Code", "Dimension", "Factor relative to base", "Description"] : ["代码", "量纲", "相对基准的倍数", "说明"],
         Object.entries<Dict>(data.units).map(([k, e]) => [
           "`" + k + "`",
           e.dimension,
@@ -197,7 +204,7 @@ export function replaceSections(
 }
 export function renderSchema(repo: Repo, reg: Registry) {
   return Object.fromEntries(
-    Object.entries(sections(reg, repo.layout.paths.policies)).map(
+    Object.entries(sections(reg, repo.layout.paths.policies, repo.layout.config.content_language)).map(
       ([p, blocks]) => [p, replaceSections(repo.store.read(p), blocks, p)],
     ),
   );
@@ -205,7 +212,7 @@ export function renderSchema(repo: Repo, reg: Registry) {
 export function staleSchema(repo: Repo, reg: Registry) {
   const out: Record<string, string> = {};
   for (const [p, blocks] of Object.entries(
-    sections(reg, repo.layout.paths.policies),
+    sections(reg, repo.layout.paths.policies, repo.layout.config.content_language),
   )) {
     try {
       const text = repo.store.read(p);
@@ -218,6 +225,7 @@ export function staleSchema(repo: Repo, reg: Registry) {
   return out;
 }
 export function renderIndexes(repo: Repo, reg: Registry) {
+  const deprecated = repo.layout.config.content_language === "en" ? "Deprecated" : "已弃用";
   const headings: Record<string, string> = {};
   for (const base of ["", reg.kind_dirs.entity + "/"]) {
     const p = join(repo.bank, base, "index.md");
@@ -248,7 +256,7 @@ export function renderIndexes(repo: Repo, reg: Registry) {
     out[join(repo.bank, d, "index.md")] =
       `# ${headings[d] ?? d}\n` +
       (live.length ? "\n" + live.join("\n") + "\n" : "") +
-      (dead.length ? "\n# 已弃用\n\n" + dead.join("\n") + "\n" : "");
+      (dead.length ? `\n# ${deprecated}\n\n` + dead.join("\n") + "\n" : "");
   }
   return out;
 }

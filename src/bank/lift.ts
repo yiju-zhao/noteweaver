@@ -88,10 +88,9 @@ export function lift(repo: Repo, reg: Registry, now: string) {
     let end = block.start;
     while (end < lines.length && lines[end].trim() !== "```") end++;
     if (!keep.length) {
-      const head = lines.findIndex((l) => l.trim() === "## 断言");
       const rest = lines.slice(end + 1);
       while (rest.length && !rest[0].trim()) rest.shift();
-      nextBody = [...lines.slice(0, head), ...rest].join("\n").trimEnd() + "\n";
+      nextBody = [...lines.slice(0, block.heading), ...rest].join("\n").trimEnd() + "\n";
     } else {
       const claims = parseDocument(block.text, { schema: "failsafe" });
       if (!isSeq(claims.contents)) throw new Error("claims must be a sequence");

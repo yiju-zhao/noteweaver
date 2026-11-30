@@ -42,3 +42,11 @@ test("file-directory and descriptor-schema collisions are caught in preview", ()
   assert.throws(() => initialFiles({paths:{schema:"bank"}}), /directory/);
   assert.equal(planInitialization({},new Map(),new Set(),new Set(["evidence"])).code,1);
 });
+
+test("English content language selects English generated vocabulary", () => {
+  const { initial } = checked({ contentLanguage: "en" });
+  assert.equal(initial.config.content_language, "en");
+  assert.match(initial.files[".noteweaver/policies/attributes.md"], /\| Predicate \| Label \| Subject \|/);
+  assert.match(initial.files[".noteweaver/policies/kinds.md"], /\| Kind \| Directory \|/);
+  assert.match(initial.files[".noteweaver/policies/units.md"], /\| Code \| Dimension \|/);
+});

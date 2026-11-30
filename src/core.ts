@@ -222,7 +222,7 @@ export function validate(schema: KbSchema, spec: DirSpec, data: Record<string, u
       continue;
     }
     if (ks.place === "claim") {
-      err("fm-place", key, `${key} 总带适用范围，只能写进 ## 断言`);
+      err("fm-place", key, `${key} 总带适用范围，只能写进 Claims 区块`);
       continue;
     }
     const values = Array.isArray(value) ? value : [value];
@@ -363,12 +363,17 @@ export function valueChoices(schema: KbSchema, spec: DirSpec, key: string,
   return null;
 }
 
-// ------------------------------------------------------------------ the ## 断言 block
+// ------------------------------------------------------------------ structured claims
+
+export function isClaimsHeading(line: string): boolean {
+  const heading = line.trimEnd();
+  return heading === "## Claims" || heading === "## 断言";
+}
 
 const FENCE = /^(`{3,}|~{3,})/;
 
-/** Same rule as kb's text.claims_block, on the whole file: the first ```yaml fence under "## 断言". */
-export function claimsBlock(text: string): { fenceLine: number; yaml: string; error?: string } | null {
+/** Same rule as kb's text.claims_block, on the whole file: the YAML fence under the English or Chinese claims heading. */
+export function claimsBlock(text: string): { fenceLine: number; yaml: string; english?: boolean; error?: string } | null {
   const { bodyLine } = splitFrontmatter(text);
   const lines = text.split("\n");
   const heads: number[] = [];
@@ -383,19 +388,19 @@ export function claimsBlock(text: string): { fenceLine: number; yaml: string; er
       fence = m[1];
       continue;
     }
-    if (lines[i].trimEnd() === "## 断言") heads.push(i);
+    if (isClaimsHeading(lines[i])) heads.push(i);
   }
   if (heads.length === 0) return null;
-  if (heads.length > 1) return { fenceLine: heads[1], yaml: "", error: "有不止一个 ## 断言 标题" };
+  if (heads.length > 1) return { fenceLine: heads[1], yaml: "", error: "More than one claims heading" };
   let i = heads[0] + 1;
   while (i < lines.length && !lines[i].trim()) i++;
   if (i >= lines.length || lines[i].trim() !== "```yaml") {
-    return { fenceLine: heads[0], yaml: "", error: "## 断言 下面要紧跟一个 ```yaml 块" };
+    return { fenceLine: heads[0], yaml: "", error: `${lines[heads[0]].trimEnd()} must be followed by a yaml fence` };
   }
   let j = i + 1;
   while (j < lines.length && lines[j].trim() !== "```") j++;
   if (j >= lines.length) return { fenceLine: i, yaml: "", error: "断言块没有闭合" };
-  return { fenceLine: i, yaml: lines.slice(i + 1, j).join("\n") };
+  return { fenceLine: i, yaml: lines.slice(i + 1, j).join("\n"), english: lines[heads[0]].trimEnd() === "## Claims" };
 }
 
 /** Attributes of the claims that are not retracted: kb counts them as written required keys. */
@@ -418,55 +423,57 @@ export interface ClaimRow {
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
-function mapText(v: unknown): string {
+function mapText(v: unknown, english: boolean): string {
   if (!isObj(v)) return v === undefined ? "" : String(v);
-  return Object.entries(v).map(([k, x]) => `${k}=${isObj(x) ? mapText(x) : String(x)}`).join("，");
+  return Object.entries(v).map(([k, x]) => `${k}=${isObj(x) ? mapText(x, english) : String(x)}`).join(english ? ", " : "，");
 }
 
-function valueText(v: unknown, unit: unknown): string {
+function valueText(v: unknown, unit: unknown, english: boolean): string {
   let s: string;
   if (isObj(v)) {
     const { low, mid, high, p } = v as Record<string, string | undefined>;
     s = `${low ?? "…"} – ${high ?? "…"}`;
-    if (mid !== undefined) s += `，中值 ${mid}`;
-    if (p !== undefined) s += `，p=${p}`;
+    if (mid !== undefined) s += english ? `, midpoint ${mid}` : `，中值 ${mid}`;
+    if (p !== undefined) s += english ? `, p=${p}` : `，p=${p}`;
   } else {
     s = String(v ?? "");
   }
   return unit ? `${s} ${String(unit)}` : s;
 }
 
-function validText(v: unknown): string {
+function validText(v: unknown, english: boolean): string {
   if (!isObj(v)) return "";
-  if (v.at !== undefined) return `截至 ${String(v.at)}`;
+  if (v.at !== undefined) return `${english ? "As of" : "截至"} ${String(v.at)}`;
   return `${String(v.from ?? "")} – ${String(v.until ?? "")}`;
 }
 
-function listText(v: unknown, fmt: (x: Obj) => string): string {
-  return Array.isArray(v) ? v.filter(isObj).map(fmt).join("；") : "";
+function listText(v: unknown, english: boolean, fmt: (x: Obj) => string): string {
+  return Array.isArray(v) ? v.filter(isObj).map(fmt).join(english ? "; " : "；") : "";
 }
 
 /** Rows for the reading-view table; values stay the literal strings of the block. */
-export function claimRows(schema: KbSchema | null, yamlText: string): { rows: ClaimRow[]; error?: string } {
+export function claimRows(schema: KbSchema | null, yamlText: string, english = false): { rows: ClaimRow[]; error?: string } {
   const { data, error } = readYaml(yamlText);
-  if (error) return { rows: [], error: `断言块解析失败：${error}` };
+  if (error) return { rows: [], error: english ? `Cannot parse claims: ${error}` : `断言块解析失败：${error}` };
   if (data === null || data === "") return { rows: [] };
-  if (!Array.isArray(data)) return { rows: [], error: "断言块必须是 YAML 列表" };
+  if (!Array.isArray(data)) return { rows: [], error: english ? "Claims must be a YAML list" : "断言块必须是 YAML 列表" };
   const rows = data.filter(isObj).map((c): ClaimRow => {
     const attribute = String(c.attribute ?? "");
     const r = c.retracted;
     let state = c.status ? String(c.status) : "";
-    if (isObj(r)) state = `已撤回：${String(r.reason ?? "")}${r.replaced_by ? `（由 ${String(r.replaced_by)} 取代）` : ""}`;
+    if (isObj(r)) state = english
+      ? `Retracted: ${String(r.reason ?? "")}${r.replaced_by ? ` (replaced by ${String(r.replaced_by)})` : ""}`
+      : `已撤回：${String(r.reason ?? "")}${r.replaced_by ? `（由 ${String(r.replaced_by)} 取代）` : ""}`;
     return {
       id: String(c.id ?? ""),
       attribute,
       label: schema?.vocabulary[attribute] ?? "",
-      value: valueText(c.value, c.unit),
-      scope: mapText(c.scope),
-      valid: validText(c.valid),
-      basis: String(c.basis ?? "") + (c.method ? `（${String(c.method)}）` : ""),
-      evidence: listText(c.evidence, (e) => `${String(e.source ?? "")} ${String(e.at ?? "")}`.trim()),
-      verified: listText(c.verified, (e) => String(e.by ?? "")),
+      value: valueText(c.value, c.unit, english),
+      scope: mapText(c.scope, english),
+      valid: validText(c.valid, english),
+      basis: String(c.basis ?? "") + (c.method ? (english ? ` (${String(c.method)})` : `（${String(c.method)}）`) : ""),
+      evidence: listText(c.evidence, english, (e) => `${String(e.source ?? "")} ${String(e.at ?? "")}`.trim()),
+      verified: listText(c.verified, english, (e) => String(e.by ?? "")),
       state,
     };
   });

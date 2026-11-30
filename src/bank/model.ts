@@ -1,5 +1,5 @@
 /** Knowledge rules operate on a repository snapshot. Adapters own all I/O. */
-import { readYaml, splitFrontmatter } from "../core";
+import { isClaimsHeading, readYaml, splitFrontmatter } from "../core";
 export type Dict = Record<string, any>;
 export const object = (v: any): v is Dict =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -110,17 +110,18 @@ export function htmlLinks(html: string): Array<{ target: string; line: number }>
 }
 export function claimsBlock(
   body: string,
-): { text: string; start: number; error: string } | undefined {
+): { text: string; start: number; heading: number; error: string } | undefined {
   const lines = body.split("\n"),
     heads = [...prose(body)]
-      .filter(([, l]) => l.trimEnd() === "## 断言")
+      .filter(([, l]) => isClaimsHeading(l))
       .map(([i]) => i);
   if (!heads.length) return;
   if (heads.length > 1)
     return {
       text: "",
       start: heads[1],
-      error: 'more than one "## 断言" heading',
+      heading: heads[1],
+      error: 'more than one claims heading',
     };
   let i = heads[0] + 1;
   while (i < lines.length && !lines[i].trim()) i++;
@@ -128,13 +129,15 @@ export function claimsBlock(
     return {
       text: "",
       start: heads[0],
-      error: '"## 断言" must be followed by a ```yaml block',
+      heading: heads[0],
+      error: `${lines[heads[0]].trimEnd()} must be followed by a yaml fence`,
     };
   let j = i + 1;
   while (j < lines.length && lines[j].trim() !== "```") j++;
   return {
     text: lines.slice(i + 1, j).join("\n"),
     start: i + 1,
+    heading: heads[0],
     error: j === lines.length ? "claims block is not closed" : "",
   };
 }
